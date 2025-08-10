@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { generateObject } from 'ai';
 import { z } from 'zod';
 import type { FileManifest } from '@/types/file-manifest';
-import { selectProvider } from '@/lib/llm-client';
+import { getProviderForModel } from '@/lib/llm-client';
 
 // Schema for the AI's search plan - not file selection!
 const searchPlanSchema = z.object({
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
     console.log('[analyze-edit-intent] File summary preview:', fileSummary.split('\n').slice(0, 5).join('\n'));
     
     // Select the appropriate AI model based on the request
-    const { provider, modelName } = selectProvider(model);
+    const { provider, modelName } = getProviderForModel(model);
     
     console.log('[analyze-edit-intent] Using AI model:', model);
     

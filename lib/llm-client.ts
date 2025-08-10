@@ -1,8 +1,6 @@
-import { createGroq } from '@ai-sdk/groq';
-import { createAnthropic } from '@ai-sdk/anthropic';
+import { createGroq, GroqProvider } from '@ai-sdk/groq';
+import { createAnthropic, AnthropicProvider } from '@ai-sdk/anthropic';
 import { createOpenAI, OpenAIProvider } from '@ai-sdk/openai';
-import { GroqProvider } from '@ai-sdk/groq';
-import { AnthropicProvider } from '@ai-sdk/anthropic';
 
 // Environment variables
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
@@ -14,77 +12,74 @@ const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
 const OPENROUTER_APP_URL = process.env.OPENROUTER_APP_URL;
 const OPENROUTER_APP_NAME = process.env.OPENROUTER_APP_NAME;
 
+// --- Client Definitions ---
+
 // Groq Client
-export const groq = createGroq({
+const groq = createGroq({
   apiKey: GROQ_API_KEY,
 });
 
 // Anthropic Client
-export const anthropic = createAnthropic({
+const anthropic = createAnthropic({
   apiKey: ANTHROPIC_API_KEY,
   baseURL: ANTHROPIC_BASE_URL || 'https://api.anthropic.com/v1',
 });
 
-// OpenAI / OpenRouter Client
-// Decide which key to use. OpenRouter key takes precedence.
-const apiKey = OPENROUTER_API_KEY ?? OPENAI_API_KEY;
-
-// If OPENAI_BASE_URL is provided, use it. Otherwise, SDK defaults to OpenAI.
-const baseURL = OPENAI_BASE_URL || undefined;
-
-// Optional OpenRouter attribution headers. These are ignored by OpenAI.
-const defaultHeaders: Record<string, string> = {};
-if (OPENROUTER_APP_URL) defaultHeaders['HTTP-Referer'] = OPENROUTER_APP_URL;
-if (OPENROUTER_APP_NAME) defaultHeaders['X-Title'] = OPENROUTER_APP_NAME;
-
-export const openai = createOpenAI({
-  apiKey,
-  baseURL,
-  defaultHeaders,
+// This client is used for both OpenAI and OpenRouter.
+// The configuration determines which service it points to.
+const openAIClient = createOpenAI({
+  apiKey: OPENROUTER_API_KEY ?? OPENAI_API_KEY,
+  baseURL: OPENAI_BASE_URL || undefined,
+  defaultHeaders: OPENROUTER_API_KEY ? {
+    'HTTP-Referer': OPENROUTER_APP_URL,
+    'X-Title': OPENROUTER_APP_NAME,
+  } : undefined,
 });
 
 // --- Provider Selection Logic ---
 
+// Determine if OpenRouter is the intended provider.
+const isOpenRouterActive = !!OPENROUTER_API_KEY;
+
 /**
- * Selects the appropriate AI model provider and model ID based on the model string.
- * This logic is based on the existing implementation in the API routes.
- * @param model - The model ID string (e.g., 'openai/gpt-4o', 'anthropic/claude-3-opus').
+ * Selects the appropriate AI provider and model name for a given model string.
+ * This function centralizes the complex routing logic of the application.
+ *
+ * @param model The model string, e.g., "openai/gpt-4o" or "anthropic/claude-3-opus".
  * @returns An object containing the provider instance and the cleaned model name.
  */
-export function selectProvider(model: string): { provider: OpenAIProvider | GroqProvider | AnthropicProvider, modelName: string } {
+export function getProviderForModel(model: string): {
+  provider: OpenAIProvider | GroqProvider | AnthropicProvider;
+  modelName: string;
+} {
+  // If OpenRouter is active, route all traffic through the configured OpenAI client.
+  // OpenRouter can handle different model vendor prefixes in the model name.
+  if (isOpenRouterActive) {
+    console.log(`[llm-client] OpenRouter is active. Routing model '${model}' through OpenAI-compatible client.`);
+    return { provider: openAIClient, modelName: model };
+  }
+
+  // --- Original application logic when OpenRouter is not active ---
+
+  // Anthropic models are routed to the Anthropic provider.
   if (model.startsWith('anthropic/')) {
+    console.log(`[llm-client] Routing model '${model}' to Anthropic.`);
     return { provider: anthropic, modelName: model.replace('anthropic/', '') };
   }
 
+  // OpenAI-prefixed models require special handling as some are served by Groq.
   if (model.startsWith('openai/')) {
-    // Some OpenAI-prefixed models are actually served by Groq
+    // These specific models are hardcoded to use the Groq provider.
     if (model.includes('gemma') || model.includes('llama') || model.includes('mixtral') || model.includes('gpt-oss')) {
-      // Only use Groq if the API key is present
-      if (GROQ_API_KEY) {
-        return { provider: groq, modelName: model };
-      }
+      console.log(`[llm-client] Routing model '${model}' to Groq.`);
+      return { provider: groq, modelName: model };
     }
-    // Default to OpenAI provider for other openai/ models
-    return { provider: openai, modelName: model.replace('openai/', '') };
+    // All other 'openai/' models use the OpenAI provider.
+    console.log(`[llm-client] Routing model '${model}' to OpenAI.`);
+    return { provider: openAIClient, modelName: model.replace('openai/', '') };
   }
 
-  // Default to Groq for any other case or for their specific models
-  // This is the historical behavior of the application
+  // For any other model format, default to the Groq provider.
+  console.log(`[llm-client] Defaulting model '${model}' to Groq.`);
   return { provider: groq, modelName: model };
-}
-
-/**
- * A simpler provider selector for the generate-ai-code-stream route.
- */
-export function selectStreamingProvider(model: string) {
-    const isAnthropic = model.startsWith('anthropic/');
-    const isOpenAI = model.startsWith('openai/');
-
-    const modelProvider = isAnthropic ? anthropic : (isOpenAI ? openai : groq);
-
-    const actualModel = isAnthropic
-      ? model.replace('anthropic/', '')
-      : (isOpenAI ? model.replace('openai/','') : model);
-
-    return modelProvider(actualModel);
 }

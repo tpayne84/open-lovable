@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { streamText } from 'ai';
-import { selectStreamingProvider } from '@/lib/llm-client';
+import { getProviderForModel } from '@/lib/llm-client';
 import type { SandboxState } from '@/types/sandbox';
 import { selectFilesForEdit, getFileContents, formatFilesForAI } from '@/lib/context-selector';
 import { executeSearchPlan, formatSearchResultsForAI, selectTargetFile } from '@/lib/file-search-executor';
@@ -1132,8 +1132,9 @@ CRITICAL: When files are provided in the context:
         const packagesToInstall: string[] = [];
         
         // Make streaming API call with appropriate provider
+        const { provider, modelName } = getProviderForModel(model);
         const streamOptions: any = {
-          model: selectStreamingProvider(model),
+          model: provider(modelName),
           messages: [
             { 
               role: 'system', 
@@ -1555,8 +1556,9 @@ Original request: ${prompt}
 Provide the complete file content without any truncation. Include all necessary imports, complete all functions, and close all tags properly.`;
                 
                 // Make a focused API call to complete this specific file
+                const { provider: p, modelName: m } = getProviderForModel(model);
                 const completionResult = await streamText({
-                  model: selectStreamingProvider(model),
+                  model: p(m),
                   messages: [
                     { 
                       role: 'system', 
