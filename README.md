@@ -25,9 +25,28 @@ FIRECRAWL_API_KEY=your_firecrawl_api_key  # Get from https://firecrawl.dev (Web 
 
 # Optional (need at least one AI provider)
 ANTHROPIC_API_KEY=your_anthropic_api_key  # Get from https://console.anthropic.com
-OPENAI_API_KEY=your_openai_api_key  # Get from https://platform.openai.com (GPT-5)
-GROQ_API_KEY=your_groq_api_key  # Get from https://console.groq.com (Fast inference - Kimi K2 recommended)
+OPENAI_API_KEY=your_openai_api_key  # Get from https://platform.openai.com (GPT-4o, etc.)
+GROQ_API_KEY=your_groq_api_key  # Get from https://console.groq.com (Llama, Mixtral, etc.)
 ```
+
+### Using OpenRouter (Optional)
+
+You can use [OpenRouter](https://openrouter.ai/) to access a wide variety of models through a single, OpenAI-compatible API.
+
+1.  Create an [OpenRouter API key](https://openrouter.ai/keys).
+2.  Add the following to your `.env.local` file:
+
+    ```env
+    # To use OpenRouter, set both of these variables
+    OPENROUTER_API_KEY=your_openrouter_api_key_here
+    OPENAI_BASE_URL=https://openrouter.ai/api/v1
+
+    # Optional: Add attribution to your app on OpenRouter leaderboards
+    OPENROUTER_APP_URL=https://your-site.example.com
+    OPENROUTER_APP_NAME=Open Lovable (Self-Hosted)
+    ```
+
+    When these variables are present, the app will automatically route OpenAI-compatible requests through OpenRouter.
 
 3. **Run**
 ```bash
